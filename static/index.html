@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Property Assistant</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --ink:#1b2430; --muted:#6b7686; --brand:#1f3864; --user:#dbe6ff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161d; --card:#1b212b; --ink:#e7ebf1; --muted:#98a2b3; --brand:#8fb0ff; --user:#2a3a5c; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  .app { max-width:720px; margin:0 auto; height:100vh; display:flex; flex-direction:column; }
+  header { padding:16px 20px; font-weight:600; color:var(--brand); border-bottom:1px solid rgba(128,128,128,.25); }
+  header small { display:block; font-weight:400; color:var(--muted); }
+  #log { flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:85%; padding:10px 14px; border-radius:14px; background:var(--card); white-space:pre-wrap; line-height:1.4; }
+  .msg.user { align-self:flex-end; background:var(--user); }
+  .cards { display:grid; gap:8px; margin-top:6px; }
+  .prop { background:var(--card); border:1px solid rgba(128,128,128,.3); border-radius:12px; padding:10px 12px; font-size:14px; }
+  .prop b { color:var(--brand); }
+  .prop span { color:var(--muted); }
+  form { display:flex; gap:8px; padding:12px 20px; border-top:1px solid rgba(128,128,128,.25); }
+  input { flex:1; padding:12px 14px; border-radius:12px; border:1px solid rgba(128,128,128,.4); background:var(--card); color:var(--ink); font-size:16px; }
+  button { padding:0 18px; border:0; border-radius:12px; background:var(--brand); color:#fff; font-size:16px; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { button { color:#12161d; } }
+  .note { padding:0 20px 10px; font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>Property Assistant <small>Demo with sample listings in Doha</small></header>
+  <div id="log" aria-live="polite"></div>
+  <form id="form">
+    <input id="input" autocomplete="off" placeholder="e.g. 2 bedroom apartment in Lusail to rent" maxlength="500" aria-label="Message">
+    <button type="submit">Send</button>
+  </form>
+  <div class="note">Portfolio project. Listings are fictional sample data.</div>
+</div>
+<script>
+const log = document.getElementById('log');
+const form = document.getElementById('form');
+const input = document.getElementById('input');
+const sessionId = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now()) + Math.random();
+
+function addMessage(text, who, properties) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + who;
+  el.textContent = text;
+  if (properties && properties.length) {
+    const cards = document.createElement('div');
+    cards.className = 'cards';
+    properties.forEach(p => {
+      const c = document.createElement('div');
+      c.className = 'prop';
+      const price = 'QAR ' + p.price.toLocaleString() + (p.purpose === 'rent' ? '/month' : '');
+      const beds = p.bedrooms === 0 ? 'Studio' : p.bedrooms + '-bed';
+      const title = document.createElement('b');
+      title.textContent = '#' + p.id + ' ' + beds + ' ' + p.type + ' in ' + p.area;
+      const detail = document.createElement('span');
+      detail.textContent = ' ' + price + ' | ' + p.size_sqm + ' sqm | ' + p.features.join(', ');
+      c.append(title, document.createElement('br'), detail);
+      cards.appendChild(c);
+    });
+    el.appendChild(cards);
+  }
+  log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function send(message, show = true) {
+  if (show) addMessage(message, 'user');
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, message })
+    });
+    const data = await res.json();
+    addMessage(data.reply || data.error || 'Something went wrong.', 'bot', data.properties);
+  } catch (err) {
+    addMessage('Could not reach the server. Please try again.', 'bot');
+  }
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  send(text);
+});
+send('__start__', false);
+</script>
+</body>
+</html>
